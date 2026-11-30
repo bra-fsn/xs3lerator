@@ -156,6 +156,10 @@ pub async fn handle_head(
         StatusCode::from_u16(response.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
     let mut resp_headers = HeaderMap::new();
     merge_upstream_headers(response.headers(), &mut resp_headers);
+    // HEAD describes the GET representation, not the empty response body.
+    if let Some(length) = response.headers().get(CONTENT_LENGTH) {
+        resp_headers.insert(CONTENT_LENGTH, length.clone());
+    }
 
     let resp = Response::builder()
         .status(status)
