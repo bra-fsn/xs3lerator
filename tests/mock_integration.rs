@@ -115,6 +115,38 @@ async fn non_get_returns_405() {
 }
 
 #[tokio::test]
+async fn head_preserves_upstream_content_length_without_body() {
+    use axum::body::Body;
+    use axum::http::header::CONTENT_LENGTH;
+    use axum::response::Response;
+    use axum::Router;
+
+    let upstream = Router::new().fallback(|| async {
+        Response::builder()
+            .header(CONTENT_LENGTH, "86610983")
+            .body(Body::empty())
+            .unwrap()
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let upstream_addr = listener.local_addr().unwrap();
+    let upstream_task = tokio::spawn(async move {
+        axum::serve(listener, upstream).await.unwrap();
+    });
+
+    let base = start_server(make_state()).await;
+    let response = reqwest::Client::new()
+        .head(format!("{base}/http://{upstream_addr}/wheel.whl"))
+        .send()
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.headers()[CONTENT_LENGTH], "86610983");
+    assert!(response.bytes().await.unwrap().is_empty());
+    upstream_task.abort();
+}
+
+#[tokio::test]
 async fn get_without_upstream_url_returns_error() {
     let state = make_state();
     let base = start_server(state).await;
